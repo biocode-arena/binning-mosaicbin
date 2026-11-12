@@ -1,0 +1,821 @@
+{
+  "schema_version": "toolrepo-flow/1",
+  "tool": "MosaicBin",
+  "category": "binning",
+  "source": {
+    "files": [
+      "bin.py",
+      "build.sh",
+      "features.cpp",
+      "run.sh"
+    ]
+  },
+  "author": {
+    "model": "gpt-6-astra",
+    "date": "2026-11-11"
+  },
+  "inputs": [
+    {
+      "id": "contigs",
+      "label": "Contigs",
+      "format": "FASTA",
+      "read": true
+    },
+    {
+      "id": "depth",
+      "label": "Depth table",
+      "format": "Mean, variance per sample",
+      "read": true
+    },
+    {
+      "id": "bams",
+      "label": "BAMs",
+      "format": "Text",
+      "read": false
+    }
+  ],
+  "outputs": [
+    {
+      "id": "labels",
+      "label": "Bin labels",
+      "format": "Contig and bin TSV"
+    }
+  ],
+  "stages": [
+    {
+      "id": "read",
+      "title": "Read contigs and depths",
+      "detail": "Match contigs to sample means; retain lengths ≥1,000 bp. No matches yield an empty file.",
+      "methods": [],
+      "condition": null,
+      "drops": "<1,000 bp or no valid depth",
+      "reads": [
+        "contigs",
+        "depth"
+      ],
+      "evidence": [
+        {
+          "file": "run.sh",
+          "lines": [
+            7,
+            7
+          ],
+          "snippet": "exec python3 \"$D/bin.py\" \"$@\""
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            112,
+            112
+          ],
+          "snippet": "fasta, depth, manifest, out, threads=sys.argv[1:]"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            115,
+            115
+          ],
+          "snippet": "with open(depth) as f:"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            121,
+            121
+          ],
+          "snippet": "c=np.maximum(np.nan_to_num(np.array([float(x) for x in a[3::2]],dtype=float)),0)"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            123,
+            123
+          ],
+          "snippet": "if len(c)==width: cov[a[0]]=c"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            126,
+            126
+          ],
+          "snippet": "os.path.join(os.path.dirname(__file__),'features'),fasta"
+        },
+        {
+          "file": "features.cpp",
+          "lines": [
+            7,
+            7
+          ],
+          "snippet": "if(argc!=2)return 1; ifstream f(argv[1]); if(!f)return 2;"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            129,
+            129
+          ],
+          "snippet": "if n < 1000 or name not in cov: continue"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            133,
+            133
+          ],
+          "snippet": "open(out,'w').close(); return"
+        }
+      ]
+    },
+    {
+      "id": "depth_features",
+      "title": "Transform sample depths",
+      "detail": "Use log(1 + mean depth) per sample; clamp negative depths to zero and ignore variances.",
+      "methods": [
+        "coverage_features/absolute_depth/log_mean"
+      ],
+      "condition": null,
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "bin.py",
+          "lines": [
+            121,
+            121
+          ],
+          "snippet": "c=np.maximum(np.nan_to_num(np.array([float(x) for x in a[3::2]],dtype=float)),0)"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            135,
+            135
+          ],
+          "snippet": "C=np.log1p(np.array(depths)); L=np.array(lens)"
+        }
+      ]
+    },
+    {
+      "id": "composition",
+      "title": "Scale four-mer frequencies",
+      "detail": "136 reverse-complement 4-mer frequencies: (value − length-weighted mean)/√mean.",
+      "methods": [
+        "composition_features/kmer_profile/tetranucleotide"
+      ],
+      "condition": null,
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "features.cpp",
+          "lines": [
+            8,
+            8
+          ],
+          "snippet": "for(int k=0;k<256;k++)if(k<=rc[k])map[k]=map[rc[k]]=n++;"
+        },
+        {
+          "file": "features.cpp",
+          "lines": [
+            9,
+            9
+          ],
+          "snippet": "array<unsigned long long,136> c{};"
+        },
+        {
+          "file": "features.cpp",
+          "lines": [
+            11,
+            11
+          ],
+          "snippet": "if(++valid>=4){c[map[code]]++;valid=4;}"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            134,
+            134
+          ],
+          "snippet": "X=np.array(comp); X/=np.maximum(X.sum(axis=1,keepdims=True),1)"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            136,
+            136
+          ],
+          "snippet": "mean=np.maximum(np.average(X,axis=0,weights=np.minimum(L,100000)),1e-5)"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            137,
+            137
+          ],
+          "snippet": "X=(X-mean)/np.sqrt(mean)"
+        }
+      ]
+    },
+    {
+      "id": "seeds",
+      "title": "Select seed contigs",
+      "detail": "Use contigs ≥5 kb; use all if fewer than two qualify. A lone retained contig gets label 0.",
+      "methods": [],
+      "condition": null,
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "bin.py",
+          "lines": [
+            20,
+            20
+          ],
+          "snippet": "seed=np.flatnonzero(L>=5000)"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            21,
+            21
+          ],
+          "snippet": "if len(seed)<2: seed=np.arange(n)"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            30,
+            30
+          ],
+          "snippet": "if m==1: return np.zeros(n,dtype=int)"
+        }
+      ]
+    },
+    {
+      "id": "project",
+      "title": "Project seed composition",
+      "detail": "PCA: six axes ×2 from seed second moments; fit ≤30,000 seeds, random seed 7.",
+      "methods": [
+        "composition_features/linear_transform/pca"
+      ],
+      "condition": null,
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "bin.py",
+          "lines": [
+            25,
+            25
+          ],
+          "snippet": "sample=xs if m<=30000 else xs[np.random.default_rng(7).choice(m,30000,replace=False)]"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            26,
+            26
+          ],
+          "snippet": "gram=sample.T@sample/max(len(sample),1)"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            27,
+            27
+          ],
+          "snippet": "w,v=np.linalg.eigh(gram); pc=v[:,-min(6,len(w)):]"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            28,
+            28
+          ],
+          "snippet": "zz=np.hstack((cs, xs@pc*2))"
+        }
+      ]
+    },
+    {
+      "id": "graph",
+      "title": "Find seed neighbours",
+      "detail": "Query ≤30 neighbours in depth + projected composition; keep source < target.",
+      "methods": [
+        "graph_construction/similarity_graph/knn_graph"
+      ],
+      "condition": "If ≥2 seeds",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "bin.py",
+          "lines": [
+            29,
+            32
+          ],
+          "snippet": "_,near=tree.query(zz,k=k,workers=WORKERS)"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            31,
+            31
+          ],
+          "snippet": "tree=cKDTree(zz)"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            32,
+            32
+          ],
+          "snippet": "_,near=tree.query(zz,k=k,workers=WORKERS)"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            33,
+            33
+          ],
+          "snippet": "ii=np.repeat(np.arange(m),k-1); jj=near[:,1:].reshape(-1)"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            34,
+            34
+          ],
+          "snippet": "keep=ii<jj; ii=ii[keep];jj=jj[keep]"
+        }
+      ]
+    },
+    {
+      "id": "tolerance",
+      "title": "Adjust for contig length",
+      "detail": "t = 0.14 + √(100/L₁ + 100/L₂), using contig lengths or bin masses.",
+      "methods": [
+        "noise_model/heuristic_size_adjustment/size_dependent_thresholds"
+      ],
+      "condition": "If ≥2 seeds",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "bin.py",
+          "lines": [
+            37,
+            37
+          ],
+          "snippet": "limit=.14+np.sqrt(100/ls[ii]+100/ls[jj])"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            52,
+            52
+          ],
+          "snippet": "if np.linalg.norm(xc[i]-xc[j])>.14+np.sqrt(100/mass[i]+100/mass[j]): continue"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            82,
+            82
+          ],
+          "snippet": "limit=threshold if min(mass[i],mass[j])<500000 else min(threshold,.22)"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            100,
+            100
+          ],
+          "snippet": "lim=.16+np.sqrt(120/L+120/mass[idx])"
+        }
+      ]
+    },
+    {
+      "id": "score",
+      "title": "Filter and rank seed pairs",
+      "detail": "Euclidean depth d <0.42, composition x <t; rank by d/0.35 + x/t.",
+      "methods": [
+        "distance/heuristic_distance/weighted_feature_distance"
+      ],
+      "condition": "If ≥2 seeds",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "bin.py",
+          "lines": [
+            14,
+            14
+          ],
+          "snippet": "result[start:end]=np.sqrt(np.einsum(\"ij,ij->i\",diff,diff))"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            35,
+            35
+          ],
+          "snippet": "dc=pair_distances(cs,ii,jj)"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            36,
+            36
+          ],
+          "snippet": "dx=pair_distances(xs,ii,jj)"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            38,
+            38
+          ],
+          "snippet": "keep=(dc<.42)&(dx<limit)"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            40,
+            40
+          ],
+          "snippet": "order=np.argsort(dc/.35+dx/limit)"
+        }
+      ]
+    },
+    {
+      "id": "cluster",
+      "title": "Merge seed clusters",
+      "detail": "Agglomerate in score order at d ≤0.31, x ≤t; update length-weighted centroids.",
+      "methods": [
+        "clustering_core/hierarchical_clustering/agglomerative"
+      ],
+      "condition": "If ≥2 seeds",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "bin.py",
+          "lines": [
+            41,
+            41
+          ],
+          "snippet": "parent=np.arange(m); mass=ls.astype(float).copy(); xc=xs.copy(); cc=cs.copy()"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            46,
+            46
+          ],
+          "snippet": "for e in order:"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            47,
+            47
+          ],
+          "snippet": "i=find(ii[e]); j=find(jj[e])"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            51,
+            51
+          ],
+          "snippet": "if np.linalg.norm(cc[i]-cc[j])>.31: continue"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            52,
+            52
+          ],
+          "snippet": "if np.linalg.norm(xc[i]-xc[j])>.14+np.sqrt(100/mass[i]+100/mass[j]): continue"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            54,
+            54
+          ],
+          "snippet": "tot=mass[i]+mass[j]; frac=mass[j]/tot"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            55,
+            55
+          ],
+          "snippet": "xc[i]+=(xc[j]-xc[i])*frac; cc[i]+=(cc[j]-cc[i])*frac"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            56,
+            56
+          ],
+          "snippet": "mass[i]=tot;parent[j]=i"
+        }
+      ]
+    },
+    {
+      "id": "merge",
+      "title": "Merge neighbouring bins",
+      "detail": "Require d ≤0.10; x ≤0.25 (1 sample) or 0.28, tightened to 0.22 if both ≥500 kb.",
+      "methods": [
+        "refinement/merge/rule_threshold_merge"
+      ],
+      "condition": "If >1 bin",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "bin.py",
+          "lines": [
+            62,
+            64
+          ],
+          "snippet": "_,nb=cKDTree(cc).query(cc,k=kt,workers=WORKERS)"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            64,
+            64
+          ],
+          "snippet": "_,nb=cKDTree(cc).query(cc,k=kt,workers=WORKERS)"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            69,
+            69
+          ],
+          "snippet": "ci=np.sum(np.expm1(cc[ai]),axis=1); cj=np.sum(np.expm1(cc[aj]),axis=1)"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            70,
+            70
+          ],
+          "snippet": "threshold=.28 if C.shape[1]>1 else .25"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            71,
+            71
+          ],
+          "snippet": "keep=(dd<.10)&(xx<threshold)&(np.minimum(ci,cj)>1.0)"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            78,
+            78
+          ],
+          "snippet": "for e in np.argsort(dd/.1+xx/threshold):"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            81,
+            81
+          ],
+          "snippet": "if np.linalg.norm(cc[i]-cc[j])>.10: continue"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            82,
+            82
+          ],
+          "snippet": "limit=threshold if min(mass[i],mass[j])<500000 else min(threshold,.22)"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            83,
+            83
+          ],
+          "snippet": "if np.linalg.norm(xc[i]-xc[j])>limit: continue"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            85,
+            85
+          ],
+          "snippet": "total=mass[i]+mass[j]; frac=mass[j]/total"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            86,
+            86
+          ],
+          "snippet": "xc[i]+=(xc[j]-xc[i])*frac; cc[i]+=(cc[j]-cc[i])*frac"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            87,
+            87
+          ],
+          "snippet": "mass[i]=total;parent2[j]=i"
+        }
+      ]
+    },
+    {
+      "id": "recruit",
+      "title": "Assign nonseed contigs",
+      "detail": "Score ≤12 centroids; preserve seeds and leave unmatched contigs as singletons.",
+      "methods": [
+        "refinement/recruitment/centroid_assignment"
+      ],
+      "condition": "If ≥2 seeds",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "bin.py",
+          "lines": [
+            93,
+            93
+          ],
+          "snippet": "zcent=np.hstack((cc,xc@pc*2)); zall=np.hstack((C,X@pc*2))"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            94,
+            94
+          ],
+          "snippet": "t=cKDTree(zcent); kn=min(12,q)"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            99,
+            99
+          ],
+          "snippet": "idx=cand[:,j]; dx=np.linalg.norm(X-xc[idx],axis=1); dc=np.linalg.norm(C-cc[idx],axis=1)"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            100,
+            100
+          ],
+          "snippet": "lim=.16+np.sqrt(120/L+120/mass[idx])"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            101,
+            101
+          ],
+          "snippet": "score=dc/.35+dx/lim"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            102,
+            102
+          ],
+          "snippet": "valid=(dc<.55)&(dx<lim*1.35)"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            103,
+            103
+          ],
+          "snippet": "update=valid&(score<bestscore);bestscore[update]=score[update];best[update]=idx[update]"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            105,
+            105
+          ],
+          "snippet": "best[seed]=assignment"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            107,
+            107
+          ],
+          "snippet": "missing=np.flatnonzero(best<0);best[missing]=q+np.arange(len(missing))"
+        }
+      ]
+    },
+    {
+      "id": "write",
+      "title": "Keep bins and write labels",
+      "detail": "Write bins ≥20 kb, or the largest if none qualify, in FASTA order.",
+      "methods": [],
+      "condition": null,
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "bin.py",
+          "lines": [
+            139,
+            139
+          ],
+          "snippet": "counts=np.bincount(labels,weights=L)"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            140,
+            140
+          ],
+          "snippet": "keep=counts>=20000"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            141,
+            141
+          ],
+          "snippet": "if not np.any(keep): keep[np.argmax(counts)]=True"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            142,
+            142
+          ],
+          "snippet": "with open(out,'w') as f:"
+        },
+        {
+          "file": "bin.py",
+          "lines": [
+            144,
+            144
+          ],
+          "snippet": "if keep[b]: f.write(f'{name}\\tbin{b}\\n')"
+        }
+      ]
+    }
+  ],
+  "rows": [
+    [
+      "read"
+    ],
+    [
+      "depth_features"
+    ],
+    [
+      "composition"
+    ],
+    [
+      "seeds"
+    ],
+    [
+      "project"
+    ],
+    [
+      "graph"
+    ],
+    [
+      "tolerance"
+    ],
+    [
+      "score"
+    ],
+    [
+      "cluster"
+    ],
+    [
+      "merge"
+    ],
+    [
+      "recruit"
+    ],
+    [
+      "write"
+    ]
+  ],
+  "loops": [],
+  "bypass": [
+    {
+      "from": "seeds",
+      "to": "recruit",
+      "label": "Nonseed contigs"
+    }
+  ]
+}
