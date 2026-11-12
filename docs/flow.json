@@ -301,7 +301,7 @@
     {
       "id": "graph",
       "title": "Find seed neighbours",
-      "detail": "Query ≤30 neighbours in depth + projected composition; keep source < target.",
+      "detail": "Query ≤30 neighbours in depth + projected composition; keep source index < target index.",
       "methods": [
         "graph_construction/similarity_graph/knn_graph"
       ],

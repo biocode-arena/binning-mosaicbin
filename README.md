@@ -22,14 +22,12 @@ Rank 8 of 24 in the binning Software Ranking, feed of 2026-11-11.
 
 *Figure 1. How MosaicBin works. Steps of the default run in the benchmark, summarised by an LLM from the benchmarked source, each anchored to code lines. Tags name the ontology slot. ◆ step uses a method outside the reference library (figure 2).*
 
-A C++ FASTA parser streams 136 canonical tetranucleotide counts to Python, which retains only contigs of at least 1 kb with depth-table entries.
-Frequencies are centred on a mean weighted by contig length capped at 100 kb, then divided by its square root.
-Mean depths undergo log1p transformation; depth variances and BAMs are unused.
-Seeds normally span at least 5 kb.
-A KD-tree proposes links using six projected composition coordinates and log depths; full composition and depth distances gate length-weighted centroid merges.
-A second pass merges cores with closely matching coverage and similar composition, then compatible nearby centroids recruit remaining contigs with length-dependent composition tolerances.
-Unmatched contigs become singletons.
-The TSV contains bins totalling at least 20 kb, or only the largest bin if none qualifies.
+- Retain contigs of at least 1 kb with depth-table entries
+- Center 136 canonical tetranucleotide frequencies using contig-length weights capped at 100 kb
+- Propose links with a KD-tree using six projected composition coordinates and log1p depths
+- Gate length-weighted centroid merges by full composition and depth distances
+- Recruit remaining contigs to compatible nearby centroids with length-dependent composition tolerances
+- Write TSV bins of at least 20 kb each, or only the largest bin if none qualifies
 
 ## Design compared with established tools
 
